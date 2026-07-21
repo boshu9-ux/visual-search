@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Visual Search</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    font-family: -apple-system, Segoe UI, Roboto, sans-serif;
+    max-width: 960px;
+    margin: 2rem auto;
+    padding: 0 1rem;
+  }
+  h1 { margin-bottom: 0.25rem; }
+  .subtitle { color: #888; margin-top: 0; }
+  .panel {
+    border: 1px dashed #999;
+    border-radius: 12px;
+    padding: 1.5rem;
+    text-align: center;
+    margin: 1.5rem 0;
+  }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    gap: 12px;
+    margin-top: 1rem;
+  }
+  .card {
+    border-radius: 10px;
+    overflow: hidden;
+    border: 1px solid #ddd;
+    cursor: pointer;
+    background: #fff1;
+  }
+  .card img { width: 100%; height: 140px; object-fit: cover; display: block; }
+  .card .meta { padding: 6px 8px; font-size: 0.8rem; }
+  .card .label { font-weight: 600; text-transform: capitalize; }
+  .card .score { color: #888; }
+  #status { min-height: 1.2em; color: #888; }
+  button {
+    padding: 0.5rem 1rem;
+    border-radius: 8px;
+    border: none;
+    background: #4f46e5;
+    color: white;
+    cursor: pointer;
+  }
+  button:hover { background: #4338ca; }
+</style>
+</head>
+<body>
+  <h1>Visual Search</h1>
+  <p class="subtitle">Upload an image, or click a sample below, to find visually similar images.</p>
+
+  <div class="panel">
+    <input type="file" id="fileInput" accept="image/*" />
+    <button id="searchBtn">Search</button>
+  </div>
+
+  <div id="status"></div>
+
+  <h3>Sample images (click one to search)</h3>
+  <div id="samples" class="grid"></div>
+
+  <h3>Results</h3>
+  <div id="results" class="grid"></div>
+
+  <script>
+    const statusEl = document.getElementById('status');
+    const resultsEl = document.getElementById('results');
+    const samplesEl = document.getElementById('samples');
+
+    function renderCards(container, items, onClick) {
+      container.innerHTML = '';
+      for (const item of items) {
+        const card = document.createElement('div');
+        card.className = 'card';
+        const score = item.score !== undefined ? `<div class="score">${item.score.toFixed(3)}</div>` : '';
+        card.innerHTML = `
+          <img src="${item.url}" alt="${item.label}" />
+          <div class="meta">
+            <div class="label">${item.label}</div>
+            ${score}
+          </div>`;
+        if (onClick) card.addEventListener('click', () => onClick(item));
+        container.appendChild(card);
+      }
+    }
+
+    async function loadSamples() {
+      const res = await fetch('/api/samples?n=12');
+      const data = await res.json();
+      renderCards(samplesEl, data.samples, (item) => searchById(item.filename));
+    }
+
+    async function searchById(filename) {
+      statusEl.textContent = 'Searching...';
+      const res = await fetch(`/api/search_by_id/${encodeURIComponent(filename)}`, { method: 'POST' });
+      const data = await res.json();
+      renderCards(resultsEl, data.results);
+      statusEl.textContent = `Top ${data.results.length} results for ${filename}`;
+    }
+
+    async function searchByUpload() {
+      const fileInput = document.getElementById('fileInput');
+      if (!fileInput.files.length) {
+        statusEl.textContent = 'Choose an image file first.';
+        return;
+      }
+      statusEl.textContent = 'Searching...';
+      const formData = new FormData();
+      formData.append('file', fileInput.files[0]);
+      const res = await fetch('/api/search', { method: 'POST', body: formData });
+      if (!res.ok) {
+        statusEl.textContent = 'Search failed.';
+        return;
+      }
+      const data = await res.json();
+      renderCards(resultsEl, data.results);
+      statusEl.textContent = `Top ${data.results.length} results`;
+    }
+
+    document.getElementById('searchBtn').addEventListener('click', searchByUpload);
+    loadSamples();
+  </script>
+</body>
+</html>

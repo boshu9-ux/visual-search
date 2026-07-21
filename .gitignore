@@ -1,0 +1,9 @@
+.venv/
+__pycache__/
+*.pyc
+
+# Generated dataset and index — regenerate with scripts/build_index.py
+data/raw/
+data/images/
+index/*.npy
+index/metadata.json
